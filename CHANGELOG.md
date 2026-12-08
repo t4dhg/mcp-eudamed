@@ -1,5 +1,36 @@
 # Changelog
 
+## [0.4.0] - 2026-12-08
+
+EUDAMED removed per-device queries from its public API in December 2026 and now publishes device records only as one daily file. Every device search in 0.3.0 fails against the live service. This release moves device search onto that file, downloaded and indexed on your computer.
+
+### Breaking
+
+- Device searches no longer call the API. The first device search each day checks for a new daily file (about 1.8 GB) and, if there is one, downloads and indexes it in the background. Until the first download has finished, `eudamed_devices` and `eudamed_investigate` return `status: "preparing-dataset"` with progress and a retry time instead of results. Clients that send a progress token wait instead, with MCP progress notifications, for up to `EUDAMED_PROGRESS_WAIT_MS` (default 25 s). The data takes several GB in the operating system's cache folder or `EUDAMED_DATA_DIR`.
+- Requires Node.js 22.16 or later (or 24 and later), the first Node 22 release whose built-in SQLite includes full-text search (FTS5).
+- `tradeName` and `deviceName` on `eudamed_devices` now match anywhere in the name, ignoring case and accents. Use `exact: true` for whole names. `nomenclatureCode` is now an EMDN prefix; `exact: true` requires the whole code.
+- `eudamed_devices` and `eudamed_investigate` are annotated as not read-only, because they store data on this computer. They still never write to EUDAMED.
+- Device provenance reports `coverage: "public-extract-snapshot"` with the file's ETag, date and record count and the local query, instead of an API URL and `coverage: "unknown"`. Device results no longer carry upstream pagination.
+- `eudamed_status` reports the published file, the local copy, any update in progress and an actor control. Its states are now `available`, `update-available`, `syncing`, `not-downloaded`, `local-data-unreadable`, `upstream-unavailable` and `inconclusive`; `probable-device-dataset-outage` is gone.
+
+### Added
+
+- Keyword search across trade name, device name, model, reference, manufacturer name and intended purpose, with word-prefix matching and relevance ranking (`keywords`, `keywordFields`). Words of one or two letters match whole words; at most 12 words.
+- `manufacturerName` filter, matching part of the name.
+- Exact `total`, `offset` paging and `facets` (top manufacturers and risk classes across all matches, whenever there are more matches than `limit`) on device results.
+- `eudamed_delete_local_data` tool. The server instructions ask the agent to offer it when the user has finished. Results show the data folder from `~` rather than with the account's home path.
+- `sync` command (`npx -y @t4dhg/mcp-eudamed sync`) to download the data in the foreground, with progress.
+- `EUDAMED_DATA_DIR`, `EUDAMED_AUTO_SYNC`, `EUDAMED_BULK_URL` and `EUDAMED_MIN_RECORDS` settings. The data folder must be new or empty; the server marks it and never writes to or deletes from a folder holding other files.
+- Downloads resume across sessions, restart if the file changes mid-download, check free disk space first, and replace the previous snapshot only after validation and after it is flushed to disk (unless the disk cannot hold both, when the old one is deleted first). Several sessions share one data folder with a lock, and a session that loses the lock while paused stops instead of writing over the other's files. Device tools report `status: "dataset-unavailable"` when preparation fails or automatic download is off.
+
+### Security
+
+- Refresh the lockfile to `cross-spawn` 7.1.2, reached through the MCP SDK, for advisories GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh and GHSA-w3gc-668g-rf8f (Windows command and argument injection). Fresh installs of any version already resolve the patched release. Raise the development-only `minimatch` override floor to 11.0.11.
+
+### Fixed
+
+- The weekly live contract check now always checks the daily device file, an actor and the status tool. It previously checked only reference data unless repository variables were set, so it stayed green while device search was broken.
+
 ## [0.3.0] - 2026-11-12
 
 ### Added

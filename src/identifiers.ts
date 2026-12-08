@@ -26,8 +26,9 @@ export function parseDeviceIdentifier(original: string) {
   return { original, primaryDi, format, changed: original !== primaryDi };
 }
 export const emptySearchSteps = [
+  'Try a looser search: part of the trade name, keywords across all text fields, an EMDN code prefix, or the manufacturer SRN.',
   'Confirm the exact Primary DI or Basic UDI-DI from the controlled label; do not substitute a product name for an SRN.',
   'Search the EUDAMED public portal at https://ec.europa.eu/tools/eudamed/#/screen/search-device and compare identifiers and record versions.',
   'Verify the registered legal manufacturer and inspect its portfolio separately. Ask the manufacturer for its public registration link if unresolved.',
-  'Data Lake publication coverage and freshness are unknown. No match does not establish absence from EUDAMED or non-compliance.',
+  'This search covers the EUDAMED public daily extract only. Registrations made after it was published, or attributes it does not carry, cannot match. No match does not establish absence from EUDAMED or non-compliance.',
 ];

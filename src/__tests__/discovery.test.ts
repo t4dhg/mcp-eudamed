@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { EudamedClient } from '../client.js';
 import { readConfig } from '../config.js';
 import { investigate } from '../investigation.js';
+import { device } from './helpers/dataset-fixture.js';
+import { snapshotClient } from './helpers/snapshot-client.js';
 const srn = 'US-MF-000000001';
 function setup(rows: unknown[]) {
   const urls: URL[] = [];
@@ -57,11 +59,13 @@ describe('company and identifier discovery', () => {
     expect(result.portalUrl).toContain('name=Example%20%26%20Sons');
     expect(result.nextSteps.join(' ')).toMatch(/registered.*name/i);
   });
-  it('extracts GS1 DI without sending production identifiers and reports the original input', async () => {
-    const { client, urls } = setup([{ PRIMARY_DI: '00012345678905' }]);
+  it('extracts GS1 DI without searching for production identifiers and reports the original input', async () => {
+    const { client } = await snapshotClient({
+      rows: [device(1, { PRIMARY_DI: '00012345678905' })],
+    });
     const input = '(01)00012345678905(10)LOT123(17)271231';
     const result = await client.devices({ primaryDi: input, exact: true });
-    expect(urls[0].searchParams.get('PRIMARY_DI')).toBe('00012345678905');
+    expect(result.provenance.localQuery).toBe('PRIMARY_DI = "00012345678905"; offset 0, limit 20');
     expect(result.records).toHaveLength(1);
     expect(result.identifier).toMatchObject({
       original: input,
@@ -80,19 +84,14 @@ describe('company and identifier discovery', () => {
     expect(urls).toHaveLength(0);
   });
   it('keeps legacy IDs unchanged and supplies next steps on no match', async () => {
-    const { client, urls } = setup([]);
+    const { client } = await snapshotClient();
     const result = await client.devices({ primaryDi: 'D-Example8U' });
-    expect(urls[0].searchParams.get('PRIMARY_DI')).toBe('D-Example8U');
+    expect(result.provenance.localQuery).toBe('PRIMARY_DI = "D-Example8U"; offset 0, limit 20');
     expect(result.nextSteps.join(' ')).toMatch(/public portal/i);
   });
   it('uses the extracted DI in investigation matching, without false identity conflicts', async () => {
-    const client = new EudamedClient(readConfig({}), {
-      fetch: async (input) =>
-        new Response(
-          JSON.stringify({
-            value: String(input).includes('/udi') ? [{ PRIMARY_DI: '00012345678905' }] : [],
-          }),
-        ),
+    const { client } = await snapshotClient({
+      rows: [device(1, { PRIMARY_DI: '00012345678905' })],
     });
     const result = await investigate(client, { primaryDi: '(01)00012345678905(10)LOT' });
     expect(result.identityStatus).toBe('identifier-match');

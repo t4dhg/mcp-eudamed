@@ -41,8 +41,13 @@ try {
     ['scripts/stdio-smoke.mjs', resolve(dir, 'node_modules/.bin/mcp-eudamed')],
     { stdio: 'pipe', timeout: 30000 },
   );
+  execFileSync(
+    process.execPath,
+    ['scripts/dataset-smoke.mjs', resolve(dir, 'node_modules/@t4dhg/mcp-eudamed/dist/index.js')],
+    { stdio: 'pipe', timeout: 60000 },
+  );
   console.log(
-    'Clean tarball install, library import, installed executable, MCP discovery and validation passed.',
+    'Clean tarball install, library import, installed executable, MCP discovery, validation and the local device data workers passed.',
   );
 } finally {
   await rm(dir, { recursive: true, force: true });

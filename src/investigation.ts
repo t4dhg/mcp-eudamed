@@ -3,9 +3,12 @@ import {
   EudamedClient,
   normalized,
   parameterNames,
+  type DeviceResult,
   type Result,
   type Provenance,
 } from './client.js';
+import { DatasetNotReadyError } from './dataset/dataset.js';
+import { normalizeText } from './dataset/normalize.js';
 import { normalizeDevice } from './evidence.js';
 import { EudamedError, errorMessage } from './errors.js';
 import { checkSignal, type RequestOptions } from './cancellation.js';
@@ -26,8 +29,11 @@ export interface Conflict {
 export interface SearchObservation {
   field: string;
   value: string;
-  result: Result<Device> | null;
+  result: DeviceResult | null;
 }
+// Names are matched ignoring case, accents and repeated spaces; identifiers ignoring case and edge spaces.
+const comparable = (field: string, value: unknown) =>
+  field === 'tradeName' || field === 'deviceName' ? normalizeText(value) : normalized(value);
 export const deviceKey = (record: Device) =>
   JSON.stringify([
     record.UUID ?? record.ID ?? record.PRIMARY_DI ?? record.BASIC_UDI,
@@ -65,15 +71,20 @@ async function runInvestigation(
   const failures: { step: string; error: string }[] = [];
   async function attempt<T>(step: string, run: () => Promise<T>): Promise<T | null> {
     if (signal.aborted) return null;
+    const deviceStep =
+      step.startsWith('device-search:') || step.startsWith('manufacturer-devices:');
     try {
       checkSignal(signal);
       const result = await run();
-      if (step.startsWith('device-search:') || step.startsWith('manufacturer-devices:'))
-        deviceOutcomes.push(false);
+      if (deviceStep) deviceOutcomes.push(false);
       return result;
     } catch (error) {
-      if (step.startsWith('device-search:') || step.startsWith('manufacturer-devices:'))
-        deviceOutcomes.push(error instanceof EudamedError && error.status === 404);
+      // Nothing can be investigated before the device data exists; the caller reports progress.
+      if (error instanceof DatasetNotReadyError) throw error;
+      if (deviceStep)
+        deviceOutcomes.push(
+          error instanceof EudamedError && (error.code === 'DATASET' || error.code === 'DISK'),
+        );
       failures.push({ step, error: errorMessage(error) });
       return null;
     }
@@ -102,7 +113,10 @@ async function runInvestigation(
   const conflicts: Conflict[] = [];
   for (const row of targetRecords)
     for (const field of searchKeys) {
-      if (options[field] && normalized(row[parameterNames[field]]) !== normalized(options[field]))
+      if (
+        options[field] &&
+        comparable(field, row[parameterNames[field]]) !== comparable(field, options[field])
+      )
         conflicts.push({
           primaryDi: row.PRIMARY_DI ?? null,
           field,
@@ -156,6 +170,9 @@ async function runInvestigation(
       actor: await attempt(`representative:${srn}`, () => client.actors({ actorId: srn }, request)),
     });
   }
+  const deviceSnapshot =
+    [...searches.map((s) => s.result), ...portfolios].find((r) => r != null)?.dataset.snapshot ??
+    null;
   const datasetHealth =
     deviceOutcomes.length && deviceOutcomes.every(Boolean)
       ? await attempt('dataset-health', () => client.status(request))
@@ -213,6 +230,7 @@ async function runInvestigation(
     status,
     identityStatus,
     datasetHealth,
+    deviceSnapshot,
     scope: options,
     searches,
     candidates,
@@ -237,8 +255,8 @@ async function runInvestigation(
       omittedEvidenceRecords: Math.max(0, portfolioRecords.size - selectedPortfolio.length),
       omittedAlternativeCandidates: Math.max(0, alternatives.size - options.maxDevices),
       locallyTruncatedQueries: [...searches.map((s) => s.result), ...portfolios]
-        .filter((r): r is Result<Device> => r != null && r.provenance.locallyTruncated)
-        .map((r) => r.provenance.sourceUrl),
+        .filter((r): r is DeviceResult => r != null && r.provenance.locallyTruncated)
+        .map((r) => r.provenance.localQuery ?? r.provenance.sourceUrl),
       incompletePaginationQueries: [
         ...searches.map((s) => s.result?.provenance),
         ...portfolios.map((r) => r.provenance),

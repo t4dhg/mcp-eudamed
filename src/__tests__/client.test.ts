@@ -2,17 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { EudamedClient } from '../client.js';
 import { readConfig } from '../config.js';
 
-const device = {
-  PRIMARY_DI: '000123',
-  BASIC_UDI: '000ABC',
-  TRADE_NAME: 'Example',
-  MF_SRN: 'US-MF-000000001',
-  MEDICAL_PURPOSE: null,
-  ACTIVE: 1,
-  STERILE: null,
-  RISK_CLASS_ID: -1,
-  EXTRA: 'retained',
-};
+const device = { MF_SRN: 'US-MF-000000001' };
 const response = (value: unknown) => new Response(JSON.stringify({ value }));
 function setup(responses: Response[]) {
   const fetcher = vi.fn<typeof fetch>(async () => responses.shift()!);
@@ -33,64 +23,42 @@ describe('configuration', () => {
   });
 });
 describe('adapter contract', () => {
-  it('requires a restrictive nonblank filter before fetching', async () => {
-    const { client, fetcher } = setup([]);
-    await expect(client.devices({})).rejects.toThrow();
-    await expect(client.devices({ tradeName: ' ' })).rejects.toThrow();
-    expect(fetcher).not.toHaveBeenCalled();
-  });
-  it('encodes filters, preserves identifiers and unknown fields, and exact-matches locally', async () => {
-    const { client, fetcher } = setup([
-      response([device, { ...device, TRADE_NAME: 'Example Plus' }]),
-    ]);
-    const result = await client.devices({ tradeName: ' example ', exact: true });
-    expect(result.records).toHaveLength(1);
-    expect(result.records[0]).toMatchObject({ PRIMARY_DI: '000123', EXTRA: 'retained' });
-    const url = new URL(String(fetcher.mock.calls[0]?.[0]));
-    expect(url.searchParams.get('TRADE_NAME')).toBe('example');
-    expect(url.searchParams.get('api-version')).toBe('v1.0');
-    expect(result.provenance.returnedByApi).toBe(2);
-    expect(result.provenance.coverage).toBe('unknown');
-  });
-  it('reports local truncation without claiming pagination', async () => {
-    const { client } = setup([response([device, { ...device, PRIMARY_DI: '000124' }])]);
-    const result = await client.devices({ manufacturerSrn: device.MF_SRN, limit: 1 });
-    expect(result.records).toHaveLength(1);
-    expect(result.provenance.truncated).toBe(true);
-    expect(result.provenance.matched).toBe(2);
-  });
-  it('caches validated responses without refreshing the observation timestamp', async () => {
-    const { client, fetcher } = setup([response([device])]);
-    const first = await client.devices({ primaryDi: '000123' });
-    first.records[0].TRADE_NAME = 'mutation';
-    const second = await client.devices({ primaryDi: '000123' });
-    expect(second.records[0].TRADE_NAME).toBe('Example');
+  const actor = { ACTOR_ID: device.MF_SRN, NAME: 'Example Ltd', EXTRA: 'dropped' };
+  it('caches validated actor responses without refreshing the observation timestamp', async () => {
+    const { client, fetcher } = setup([response([actor])]);
+    const first = await client.actors({ actorId: device.MF_SRN });
+    first.records[0].NAME = 'mutation';
+    const second = await client.actors({ actorId: device.MF_SRN });
+    expect(second.records[0].NAME).toBe('Example Ltd');
     expect(second.provenance.cacheHit).toBe(true);
     expect(second.provenance.retrievedAt).toBe(first.provenance.retrievedAt);
     expect(fetcher).toHaveBeenCalledTimes(1);
+    const url = new URL(String(fetcher.mock.calls[0]?.[0]));
+    expect(url.searchParams.get('ACTOR_ID')).toBe(device.MF_SRN);
+    expect(url.searchParams.get('api-version')).toBe('v1.0');
   });
   it('retries 429 and respects Retry-After', async () => {
     const { client, fetcher, sleep } = setup([
       new Response('', { status: 429, headers: { 'Retry-After': '2' } }),
       response([]),
     ]);
-    await client.devices({ tradeName: 'Example' });
+    await client.actors({ actorId: device.MF_SRN });
     expect(fetcher).toHaveBeenCalledTimes(2);
     expect(sleep).toHaveBeenCalledWith(2000);
   });
-  it('does not retry ordinary 4xx or print upstream bodies', async () => {
+  it('does not retry ordinary 4xx', async () => {
     const { client, fetcher } = setup([new Response('private contact', { status: 400 })]);
-    await expect(client.devices({ tradeName: 'Example' })).rejects.toThrow('HTTP 400');
+    await expect(client.actors({ actorId: device.MF_SRN })).rejects.toThrow('HTTP 400');
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
   it.each([
     new Response('{}'),
     new Response('html'),
-    response([{ PRIMARY_DI: 123 }]),
+    response([{ ACTOR_ID: 123 }]),
     response([null]),
   ])('rejects malformed contracts', async (res) => {
     const { client } = setup([res]);
-    await expect(client.devices({ tradeName: 'Example' })).rejects.toThrow();
+    await expect(client.actors({ actorId: device.MF_SRN })).rejects.toThrow();
   });
   it('omits contact fields and filters actor identity locally', async () => {
     const { client } = setup([

@@ -1,8 +1,8 @@
 {
   "name": "@t4dhg/mcp-eudamed",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "mcpName": "io.github.t4dhg/mcp-eudamed",
-  "description": "Read-only EUDAMED MCP server: device discovery, economic operators, reference decoding and traceable evidence investigations.",
+  "description": "EUDAMED MCP server: searches the public daily device extract on your computer, verifies economic operators, decodes reference data and builds traceable evidence investigations. Never writes to EUDAMED.",
   "type": "module",
   "main": "dist/index.js",
   "bin": {
@@ -41,8 +41,9 @@
     "test:package": "npm run build && node scripts/package-smoke.mjs",
     "audit": "npm audit --audit-level=low",
     "check:package": "node scripts/check-package.mjs",
-    "test:smoke": "node scripts/stdio-smoke.mjs",
-    "test:package-checker": "node --test scripts/check-package.test.mjs"
+    "test:smoke": "node scripts/stdio-smoke.mjs && node scripts/dataset-smoke.mjs",
+    "test:package-checker": "node --test scripts/check-package.test.mjs",
+    "test:dataset": "npm run build && node scripts/dataset-smoke.mjs"
   },
   "keywords": [
     "mcp",
@@ -58,7 +59,7 @@
   "author": "Taig Mac Carthy <https://taigmaccarthy.com/>",
   "license": "MIT",
   "engines": {
-    "node": ">=22"
+    "node": "^22.16.0 || >=24.0.0"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
@@ -85,13 +86,13 @@
   },
   "overrides": {
     "eslint": {
-      "minimatch": "^11.0.4"
+      "minimatch": "^11.0.11"
     },
     "@eslint/config-array": {
-      "minimatch": "^11.0.4"
+      "minimatch": "^11.0.11"
     },
     "@typescript-eslint/typescript-estree": {
-      "minimatch": "^11.0.4"
+      "minimatch": "^11.0.11"
     }
   }
 }

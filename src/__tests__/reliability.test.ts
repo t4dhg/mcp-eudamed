@@ -4,7 +4,9 @@ import { readConfig } from '../config.js';
 import { numericFlag, parseEmbeddedJson } from '../evidence.js';
 import { errorMessage } from '../errors.js';
 const cfg = readConfig({});
-const ok = () => new Response(JSON.stringify({ value: [{ PRIMARY_DI: '0001' }] }));
+const actorId = 'US-MF-000000001';
+const srn = (n: number) => `US-MF-${String(n).padStart(9, '0')}`;
+const ok = () => new Response(JSON.stringify({ value: [{ ACTOR_ID: actorId }] }));
 afterEach(() => vi.useRealTimers());
 describe('bounded HTTP', () => {
   it('expires and clears cached data', async () => {
@@ -14,20 +16,20 @@ describe('bounded HTTP', () => {
       { ...cfg, cacheTtlMs: 10 },
       { fetch: fetcher, now: () => now },
     );
-    await client.devices({ primaryDi: '0001' });
+    await client.actors({ actorId });
     now = 11;
-    const expired = await client.devices({ primaryDi: '0001' });
+    const expired = await client.actors({ actorId });
     expect(expired.provenance.cacheHit).toBe(false);
     expect(expired.provenance.retrievedAt).toBe(new Date(11).toISOString());
     client.http.clearCache();
-    await client.devices({ primaryDi: '0001' });
+    await client.actors({ actorId });
     expect(fetcher).toHaveBeenCalledTimes(3);
   });
   it('evicts the oldest entry when its bounded cache fills', async () => {
     const fetcher = vi.fn(async () => ok());
     const client = new EudamedClient(cfg, { fetch: fetcher });
-    for (let i = 0; i < 33; i++) await client.devices({ primaryDi: String(i) });
-    await client.devices({ primaryDi: '0' });
+    for (let i = 0; i < 33; i++) await client.actors({ actorId: srn(i) });
+    await client.actors({ actorId: srn(0) });
     expect(fetcher).toHaveBeenCalledTimes(34);
   });
   it('rejects oversized bodies with and without Content-Length', async () => {
@@ -36,12 +38,12 @@ describe('bounded HTTP', () => {
         { ...cfg, maxResponseBytes: 10 },
         { fetch: async () => new Response('x'.repeat(100), { headers }) },
       );
-      await expect(client.devices({ primaryDi: '0001' })).rejects.toMatchObject({ code: 'SIZE' });
+      await expect(client.actors({ actorId })).rejects.toMatchObject({ code: 'SIZE' });
     }
   });
   it('rejects empty response streams', async () => {
     const client = new EudamedClient(cfg, { fetch: async () => new Response(null) });
-    await expect(client.devices({ primaryDi: '0001' })).rejects.toMatchObject({ code: 'JSON' });
+    await expect(client.actors({ actorId })).rejects.toMatchObject({ code: 'JSON' });
   });
   it('bounds retries for transient network failures', async () => {
     const fetcher = vi.fn(async () => {
@@ -49,9 +51,7 @@ describe('bounded HTTP', () => {
     });
     const sleep = vi.fn<(ms: number) => Promise<void>>(async () => {});
     const client = new EudamedClient({ ...cfg, maxRetries: 2 }, { fetch: fetcher, sleep });
-    await expect(client.devices({ primaryDi: '0001' })).rejects.toThrow(
-      'EUDAMED network request failed',
-    );
+    await expect(client.actors({ actorId })).rejects.toThrow('EUDAMED network request failed');
     expect(fetcher).toHaveBeenCalledTimes(3);
     expect(sleep).toHaveBeenCalledTimes(2);
     expect(sleep.mock.calls[0][0]).toBeGreaterThanOrEqual(1000);
@@ -71,7 +71,7 @@ describe('bounded HTTP', () => {
           }),
       },
     );
-    const pending = expect(client.devices({ primaryDi: '0001' })).rejects.toMatchObject({
+    const pending = expect(client.actors({ actorId })).rejects.toMatchObject({
       code: 'TIMEOUT',
     });
     await vi.advanceTimersByTimeAsync(11);
@@ -93,10 +93,10 @@ describe('bounded HTTP', () => {
       const sleep = vi.fn<(ms: number) => Promise<void>>(async () => {});
       const client = new EudamedClient(cfg, { fetch: fetcher, sleep, now: () => 0 });
       if (expected === -1) {
-        await expect(client.devices({ primaryDi: '0001' })).rejects.toMatchObject({ status: 503 });
+        await expect(client.actors({ actorId })).rejects.toMatchObject({ status: 503 });
         expect(sleep).not.toHaveBeenCalled();
       } else {
-        await client.devices({ primaryDi: '0001' });
+        await client.actors({ actorId });
         if (expected !== null) expect(sleep).toHaveBeenCalledWith(expected);
         else expect(sleep.mock.calls[0][0]).toBeGreaterThanOrEqual(1000);
       }
@@ -113,12 +113,12 @@ describe('bounded HTTP', () => {
           peak = Math.max(peak, active);
           await new Promise((r) => setTimeout(r, 1));
           active--;
-          return String(input).includes('bad') ? new Response('', { status: 400 }) : ok();
+          return String(input).includes(srn(9)) ? new Response('', { status: 400 }) : ok();
         },
       },
     );
     const result = await Promise.allSettled(
-      ['bad', 'good', 'next'].map((primaryDi) => client.devices({ primaryDi })),
+      [srn(9), srn(1), srn(2)].map((id) => client.actors({ actorId: id })),
     );
     expect(result.map((r) => r.status)).toEqual(['rejected', 'fulfilled', 'fulfilled']);
     expect(peak).toBe(1);

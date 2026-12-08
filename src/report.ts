@@ -2,6 +2,7 @@ import type { normalizeDevice } from './evidence.js';
 import type { Provenance } from './client.js';
 interface ReportInput {
   datasetHealth?: { status: string; interpretation: string; manualSearchUrl: string } | null;
+  deviceSnapshot?: { lastModified: string | null; records: number } | null;
   status: string;
   identityStatus: string;
   targetEvidence: (ReturnType<typeof normalizeDevice> & { source: Provenance })[];
@@ -28,7 +29,11 @@ const safe = (value: unknown) =>
 export function renderReport(data: ReportInput): string {
   const lines = [
     `EUDAMED investigation — ${data.status}`,
-    `Identity: ${data.identityStatus}. Upstream coverage: unknown.`,
+    `Identity: ${data.identityStatus}. ${
+      data.deviceSnapshot
+        ? `Device data: EUDAMED public daily extract last modified ${safe(data.deviceSnapshot.lastModified)} (${data.deviceSnapshot.records} devices), searched on this computer.`
+        : 'Device data: unavailable for this investigation.'
+    }`,
     '',
   ];
   if (data.datasetHealth)
@@ -46,7 +51,9 @@ export function renderReport(data: ReportInput): string {
       `  Manufacturer: ${safe(item.manufacturer.name)} (${safe(item.manufacturer.srn)}); representative: ${safe(item.authorisedRepresentative.srn)}.`,
       `  Classification: ${safe(item.decoded.RISK_CLASS_ID?.label)}; legislation: ${safe(item.decoded.APPLICABLE_LEGISLATION_ID?.label)}.`,
       `  Intended purpose: ${item.intendedPurpose.status}. IFU, declaration, certificate and applicable conformity route: unverified.`,
-      `  Observed: ${safe(item.source.retrievedAt)}; source query: ${safe(item.source.sourceUrl)}.`,
+      item.source.localQuery
+        ? `  Observed: extract downloaded ${safe(item.source.retrievedAt)}; local query: ${safe(item.source.localQuery)}.`
+        : `  Observed: ${safe(item.source.retrievedAt)}; source query: ${safe(item.source.sourceUrl)}.`,
     );
   }
   lines.push(

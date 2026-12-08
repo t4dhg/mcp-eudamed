@@ -7,7 +7,7 @@ import {
 } from './cancellation.js';
 import { z } from 'zod';
 import type { Config } from './config.js';
-import { EudamedError, devicePortalUrl } from './errors.js';
+import { EudamedError } from './errors.js';
 export interface Dependencies {
   fetch?: typeof fetch;
   sleep?: (ms: number) => Promise<void>;
@@ -49,7 +49,7 @@ export class HttpClient {
     this.cache.clear();
   }
   async get<T>(
-    endpoint: 'udi' | 'actors' | 'reference',
+    endpoint: 'actors' | 'reference',
     query: Record<string, string>,
     record: z.ZodType<T>,
     options: RequestOptions = {},
@@ -192,7 +192,7 @@ export class HttpClient {
           };
           throw new EudamedError(
             'HTTP',
-            `EUDAMED returned HTTP ${response.status}; URL: ${url}; retrievedAt: ${details.retrievedAt}; upstream response body (untrusted): ${JSON.stringify(details.responseBody)}${bodyTruncated ? ' [truncated]' : ''}${bodyReadFailed ? ' [body read failed; incomplete]' : ''}. This is a failed request, not an empty search. Use eudamed_status to check dataset availability. Manual device search: ${devicePortalUrl}`,
+            `EUDAMED returned HTTP ${response.status}; URL: ${url}; retrievedAt: ${details.retrievedAt}; upstream response body (untrusted): ${JSON.stringify(details.responseBody)}${bodyTruncated ? ' [truncated]' : ''}${bodyReadFailed ? ' [body read failed; incomplete]' : ''}. This is a failed request, not an empty search. Use eudamed_status to check availability.`,
             response.status,
             retryable,
             details,

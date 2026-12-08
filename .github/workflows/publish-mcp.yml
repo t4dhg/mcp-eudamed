@@ -11,8 +11,8 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
           package-manager-cache: false
@@ -34,7 +34,9 @@ jobs:
       - name: Install registry publisher
         run: |
           set -euo pipefail
-          curl --fail --location --silent --show-error https://github.com/modelcontextprotocol/registry/releases/latest/download/mcp-publisher_linux_amd64.tar.gz -o publisher.tar.gz
+          # Pinned release and checksum: this job can mint an OIDC token, so it runs no unverified binary.
+          curl --fail --location --silent --show-error https://github.com/modelcontextprotocol/registry/releases/download/v1.8.23/mcp-publisher_linux_amd64.tar.gz -o publisher.tar.gz
+          echo 'd338561760933e87af6dfce4673b0b9e76d2bb7b954f8d090a9285a77a2d449c  publisher.tar.gz' | sha256sum --check --strict
           tar -xzf publisher.tar.gz mcp-publisher
       - name: Authenticate with GitHub Actions
         run: ./mcp-publisher login github-oidc

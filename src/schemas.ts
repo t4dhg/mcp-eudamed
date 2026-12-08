@@ -1,5 +1,8 @@
 import { z } from 'zod';
+import { keywordFields } from './dataset/columns.js';
+import { ftsMatchQuery } from './dataset/normalize.js';
 const text = z.string().trim().min(1).max(200);
+/** Identity fields shared by device search and investigations. */
 export const searchShape = {
   manufacturerSrn: text
     .regex(
@@ -7,15 +10,41 @@ export const searchShape = {
       'Expected manufacturer SRN such as US-MF-000000001; use eudamed_discover_actors for company names.',
     )
     .optional(),
-  tradeName: text.describe('Exact trade name, not substring or fuzzy matching.').optional(),
-  deviceName: text.optional(),
+  tradeName: text
+    .describe('Trade name, matched as a whole value ignoring case, accents and repeated spaces.')
+    .optional(),
+  deviceName: text
+    .describe('Device name, matched as a whole value ignoring case, accents and repeated spaces.')
+    .optional(),
   basicUdi: text.optional(),
   primaryDi: text.optional(),
   reference: text.optional(),
 };
 export const searchKeys = Object.keys(searchShape) as (keyof typeof searchShape)[];
+const partialName = (what: string) =>
+  text
+    .optional()
+    .describe(
+      `Part of the ${what}: matches anywhere in it, ignoring case and accents. exact=true requires the whole ${what}.`,
+    );
 export const deviceSearchShape = {
   ...searchShape,
+  tradeName: partialName('trade name'),
+  deviceName: partialName('device name'),
+  manufacturerName: partialName('manufacturer name'),
+  keywords: text
+    .optional()
+    .describe(
+      'Free-text words. Every word must begin a word somewhere in the chosen text fields, ignoring case and accents: "derm" finds "dermatology" and "dermatoscope". Words of one or two letters match only whole words. At most 12 words. Results are ranked by relevance.',
+    ),
+  keywordFields: z
+    .array(z.enum(keywordFields))
+    .min(1)
+    .max(keywordFields.length)
+    .optional()
+    .describe(
+      'Restrict keywords to these fields; default all. medicalPurpose (intended purpose) is filled in for only about 2% of devices, so searching it alone misses most matches.',
+    ),
   riskClass: z
     .union([z.number().int(), text])
     .optional()
@@ -27,26 +56,40 @@ export const deviceSearchShape = {
     .int()
     .optional()
     .describe('APPLICABLE_LEGISLATION_ID; use eudamed_references for IDs.'),
-  nomenclatureCode: text.optional().describe('Exact EMDN NOMENCLATURE_CODE, e.g. Z12040192.'),
+  nomenclatureCode: text
+    .optional()
+    .describe(
+      'EMDN code or the start of one: Z1204 matches every code beneath it. exact=true requires the whole code.',
+    ),
   specialDeviceTypeId: z
     .number()
     .int()
     .optional()
     .describe('SPECIAL_DEVICE_TYPE_ID; look up the software ID with eudamed_references.'),
 };
-export const deviceSearchKeys = Object.keys(
-  deviceSearchShape,
-) as (keyof typeof deviceSearchShape)[];
+/** Every search field that narrows the results; keywordFields only qualifies keywords. */
+export const deviceFilterKeys = (
+  Object.keys(deviceSearchShape) as (keyof typeof deviceSearchShape)[]
+).filter((key) => key !== 'keywordFields');
 export const searchSchema = z
   .object({
     ...deviceSearchShape,
     exact: z.boolean().default(false),
     limit: z.number().int().min(1).max(100).default(20),
+    offset: z.number().int().min(0).max(100000).default(0),
   })
   .strict()
   .refine(
-    (v) => deviceSearchKeys.some((k) => v[k] !== undefined),
-    'At least one restrictive device filter is required',
+    (v) => deviceFilterKeys.some((k) => v[k] !== undefined),
+    'At least one device filter or keywords is required.',
+  )
+  .refine(
+    (v) => v.keywordFields === undefined || v.keywords !== undefined,
+    'keywordFields only applies together with keywords.',
+  )
+  .refine(
+    (v) => v.keywords === undefined || ftsMatchQuery(v.keywords) !== null,
+    'Keywords need at least one letter or digit.',
   );
 export type DeviceSearch = z.input<typeof searchSchema>;
 export const actorSchema = z
@@ -60,7 +103,7 @@ export const actorSchema = z
 export const discoverySchema = z
   .object({
     name: text.describe(
-      'Registered legal or abbreviated company name. Data Lake matching is exact, not substring.',
+      'Registered legal or abbreviated company name. Actor matching is exact, not substring; for part of a manufacturer name use eudamed_devices with manufacturerName.',
     ),
     country: z
       .string()
