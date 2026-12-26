@@ -1,6 +1,6 @@
 {
   "name": "@t4dhg/mcp-eudamed",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "mcpName": "io.github.t4dhg/mcp-eudamed",
   "description": "EUDAMED MCP server: searches the public daily device extract on your computer, verifies economic operators, decodes reference data and builds traceable evidence investigations. Never writes to EUDAMED.",
   "type": "module",

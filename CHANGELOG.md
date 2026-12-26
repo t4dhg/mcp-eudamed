@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.4.1] - 2026-12-26
+
+### Security
+
+- Refresh the lockfile to `hono` 4.13.28, reached through the MCP SDK, for advisory GHSA-fchq-xxfc-3c5m (its AWS Lambda adapters, which this server does not use). Fresh installs of 0.4.0 already resolve the patched release, so the server behaves as in 0.4.0.
+
 ## [0.4.0] - 2026-12-10
 
 EUDAMED removed per-device queries from its public API in December 2026 and now publishes device records only as one daily file. Every device search in 0.3.0 fails against the live service. This release moves device search onto that file, downloaded and indexed on your computer.
